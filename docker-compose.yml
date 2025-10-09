@@ -1,0 +1,42 @@
+services:
+  app:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: messenger_app
+    volumes:
+      - .:/var/www/html
+      - /var/www/html/vendor
+      - /var/www/html/node_modules
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mysql
+    environment:
+      DB_HOST: mysql
+      DB_DATABASE: anonymous_messenger
+      DB_USERNAME: root
+      DB_PASSWORD: root
+    networks:
+      - messenger_network
+
+  mysql:
+    image: mysql:8.0.33  # Указываем конкретную версию
+    container_name: messenger_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: anonymous_messenger
+      MYSQL_PASSWORD: secret
+    ports:
+      - "3307:3306"  # Меняем порт на 3307 чтобы не конфликтовать с локальной MySQL
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - messenger_network
+
+volumes:
+  mysql_data:
+
+networks:
+  messenger_network:
+    driver: bridge
