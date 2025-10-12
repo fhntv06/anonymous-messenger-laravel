@@ -1,83 +1,130 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Message;
 
+use App\Http\Controllers\Controller;
 use App\Models\Message;
 use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+use Inertia\Inertia;
+use Inertia\Response;
+use Illuminate\Http\JsonResponse;
 
 class MessageController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    /**
+     * Показать страницу отправки сообщений
+     */
+    public function index(Request $request): Response
     {
-        $request->validate([
-            'receiver_pseudonym' => 'required|string|max:100',
-            'page' => 'sometimes|integer|min:1'
-        ]);
+        $user = $request->user();
 
-        $messages = Message::forReceiver($request->receiver_pseudonym)
-            ->orderBy('created_at', 'desc')
-            ->paginate(10);
-
-        return response()->json([
-            'data' => $messages->items(),
-            'current_page' => $messages->currentPage(),
-            'last_page' => $messages->lastPage(),
-            'total' => $messages->total()
+        return Inertia::render('messenger/Send', [
+            'nickname' => $user->name,
+            'isAuthenticated' => (bool) $user,
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    /**
+     * Показать страницу просмотра сообщений
+     */
+    public function showMessages(Request $request): Response
     {
-        $request->validate([
-            'sender_pseudonym' => 'required|string|max:100',
-            'receiver_pseudonym' => 'required|string|max:100',
-            'message' => 'required|string|max:500',
-            'file' => 'sometimes|file|max:10240',
-            'expiration_time' => 'required|in:5min,30min,1hour'
+        $user = $request->user();
+        $nickname = $user->name;
+        $messages = [];
+
+        if ($nickname) {
+            $messages = Message::query()
+                ->forReceiver($nickname)
+                ->orderBy('created_at', 'desc')
+                ->paginate(10)
+                ->through(fn ($message) => [
+                    'id' => $message->id,
+                    'content' => $message->content,
+                    'file_path' => $message->file_path,
+                    'file_original_name' => $message->file_original_name,
+                    'created_at' => $message->created_at->format('Y-m-d H:i:s'),
+                    'expires_at' => $message->expires_at->format('Y-m-d H:i:s'),
+                ]);
+        }
+
+        return Inertia::render('messenger/View', [
+            'nickname' => $nickname,
+            'messages' => $messages,
+        ]);
+    }
+
+    /**
+     * API: Отправка сообщения
+     */
+    public function send(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'receiver_nickname' => 'required|string|max:50',
+            'content' => 'required|string|max:500',
+            'file' => 'nullable|file|max:10240',
+            'expires_in' => 'required|in:5,30,60'
         ]);
 
-        $expirationMinutes = match($request->expiration_time) {
-            '5min' => 5,
-            '30min' => 30,
-            '1hour' => 60,
-            default => 5
-        };
-        
-        $messageData = [
-            'sender_pseudonym' => $request->sender_pseudonym,
-            'receiver_pseudonym' => $request->receiver_pseudonym,
-            'message' => $request->message,
-            'expires_at' => now()->addMinutes($expirationMinutes)
-        ];
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        $filePath = null;
+        $fileOriginalName = null;
 
         if ($request->hasFile('file')) {
             $file = $request->file('file');
-            $path = $file->store('messages/files');
-            
-            $messageData['file_path'] = $path;
-            $messageData['file_name'] = $file->getClientOriginalName();
+            $fileOriginalName = $file->getClientOriginalName();
+            $filePath = $file->store('messages', 'public');
         }
 
-        $message = Message::create($messageData);
+        $expiresAt = now()->addMinutes((int) $request->expires_in);
 
-        return response()->json($message, 201);
+        $message = Message::create([
+            'receiver_nickname' => $request->receiver_nickname,
+            'content' => $request->content,
+            'file_path' => $filePath,
+            'file_original_name' => $fileOriginalName,
+            'expires_at' => $expiresAt
+        ]);
+
+        broadcast(new \App\Events\NewMessageEvent($message));
+
+        return response()->json([
+            'message' => 'Message sent successfully',
+            'data' => $message
+        ]);
     }
 
-    public function markAsRead(Message $message): JsonResponse
+    /**
+     * API: Получение сообщений
+     */
+    public function getMessages(Request $request, string $nickname): JsonResponse
     {
-        $message->update(['is_read' => true]);
-        
-        return response()->json(['success' => true]);
+        $perPage = $request->get('per_page', 10);
+
+        $messages = Message::query()
+            ->forReceiver($nickname)
+            ->orderBy('created_at', 'desc')
+            ->paginate($perPage);
+
+        return response()->json($messages);
     }
 
-    public function downloadFile(Message $message)
+    /**
+     * Скачивание файла
+     */
+    public function downloadFile($messageId)
     {
+        $message = Message::query()->findOrFail($messageId);
+
         if (!$message->file_path) {
             abort(404);
         }
 
-        return Storage::download($message->file_path, $message->file_name);
+        return Storage::disk('public')->download($message->file_path, $message->file_original_name);
     }
 }
