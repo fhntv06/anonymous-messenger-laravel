@@ -1,5 +1,4 @@
 <?php
-
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,28 +9,30 @@ class Message extends Model
     use HasFactory;
 
     protected $fillable = [
-        'sender_pseudonym',
-        'receiver_pseudonym',
-        'message',
+        'receiver_nickname',
+        'content',
         'file_path',
-        'file_name',
-        'expires_at',
-        'is_read'
+        'file_original_name',
+        'expires_at'
     ];
 
     protected $casts = [
-        'expires_at' => 'datetime',
-        'is_read' => 'boolean'
+        'expires_at' => 'datetime'
     ];
 
-    public function scopeForReceiver($query, $pseudonym)
+    /**
+     * Scope для получения активных сообщений
+     */
+    public function scopeActive($query)
     {
-        return $query->where('receiver_pseudonym', $pseudonym)
-                    ->where('expires_at', '>', now());
+        return $query->where('expires_at', '>', now());
     }
 
-    public function scopeUnread($query)
+    /**
+     * Scope для сообщений по никнейму
+     */
+    public function scopeForReceiver($query, $nickname)
     {
-        return $query->where('is_read', false);
+        return $query->where('receiver_nickname', $nickname);
     }
 }
