@@ -36,7 +36,7 @@ class MessageController extends Controller
         $messages = [];
 
         if ($nickname) {
-            $messages = Message::query()
+            $messages = Message::active()
                 ->forReceiver($nickname)
                 ->orderBy('created_at', 'desc')
                 ->paginate(10)
@@ -65,7 +65,7 @@ class MessageController extends Controller
             'receiver_nickname' => 'required|string|max:50',
             'content' => 'required|string|max:500',
             'file' => 'nullable|file|max:10240',
-            'expires_in' => 'required|in:5,30,60'
+            'expires_in' => 'required|in:0,5,30,60'
         ]);
 
         if ($validator->fails()) {
@@ -91,12 +91,13 @@ class MessageController extends Controller
             'expires_at' => $expiresAt
         ]);
 
+        // TODO: добавить real-time
         broadcast(new \App\Events\NewMessageEvent($message));
 
         return response()->json([
             'message' => 'Message sent successfully',
             'data' => $message
-        ]);
+        ], 201);
     }
 
     /**
@@ -106,7 +107,7 @@ class MessageController extends Controller
     {
         $perPage = $request->get('per_page', 10);
 
-        $messages = Message::query()
+        $messages = Message::active()
             ->forReceiver($nickname)
             ->orderBy('created_at', 'desc')
             ->paginate($perPage);
