@@ -75,7 +75,7 @@ login.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
                     }),
             method: 'get',
         })
-    
+
     login.form = loginForm
 /**
 * @see \App\Http\Controllers\Auth\AuthenticatedSessionController::logout
@@ -130,7 +130,7 @@ logout.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
             action: logout.url(options),
             method: 'post',
         })
-    
+
     logout.form = logoutForm
 /**
  * @see routes/web.php:6
@@ -201,7 +201,7 @@ home.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
                     }),
             method: 'get',
         })
-    
+
     home.form = homeForm
 /**
  * @see routes/web.php:10
@@ -272,7 +272,7 @@ dashboard.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
                     }),
             method: 'get',
         })
-    
+
     dashboard.form = dashboardForm
 /**
 * @see \App\Http\Controllers\Auth\RegisteredUserController::register
@@ -350,5 +350,40 @@ register.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
                     }),
             method: 'get',
         })
-    
+
     register.form = registerForm
+
+export const messenger = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: messenger.url(options),
+    method: 'get',
+})
+
+messenger.definition = {
+    methods: ["get","head"],
+    url: '/messenger/',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+ * @see routes/messenger.php:4
+ * @route '/messenger/'
+ */
+messenger.url = (options?: RouteQueryOptions) => {
+    return messenger.definition.url + queryParams(options)
+}
+
+/**
+ * @see routes/messenger.php:4
+ * @route '/messenger/'
+ */
+messenger.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: messenger.url(options),
+    method: 'get',
+})
+/**
+ * @see routes/messenger.php:4
+ * @route '/messenger/'
+ */
+messenger.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: messenger.url(options),
+    method: 'head',
+})
